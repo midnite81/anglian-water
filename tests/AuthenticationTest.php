@@ -149,6 +149,44 @@ it('rejects unusable token responses', function (array $token): void {
     'expired' => [['access_token' => 'x.e30.x', 'expires_in' => 0]],
 ]);
 
+it('renews an expired session before the first account request and uses the rotated tokens', function (): void {
+    $http = new MockMyAccount(
+        MockMyAccount::token('rotated', 'v2'),
+        MockMyAccount::json(['result' => ['active' => [['account_number' => '001230']]]]),
+    );
+    $client = $http->clientWithExpiredSession('saved-token');
+
+    expect($client->accountNumbers())->toBe(['001230'])
+        ->and($http->requests)->toHaveCount(2)
+        ->and($http->requests[0]->getMethod())->toBe('POST')
+        ->and($http->form(0)['grant_type'])->toBe('refresh_token')
+        ->and($http->form(0)['refresh_token'])->toBe('saved-token')
+        ->and($http->requests[1]->getMethod())->toBe('GET')
+        ->and($http->requests[1]->getHeaderLine('Authorization'))->toEndWith('.v2')
+        ->and($client->refreshToken())->toBe('rotated');
+});
+
+it('clears an expired session without a refresh token before making any request', function (): void {
+    $http = new MockMyAccount;
+    $client = $http->clientWithExpiredSession(null);
+
+    expect(fn () => $client->accountNumbers())->toThrow(AuthenticationFailed::class, 'Your MyAccount session has expired.')
+        ->and($client->refreshToken())->toBeNull()
+        ->and(fn () => $client->accountNumbers())->toThrow(AuthenticationFailed::class, 'Call login() or refresh()')
+        ->and($http->requests)->toBeEmpty();
+});
+
+it('clears an expired session when renewal is rejected without sending an account request', function (): void {
+    $http = new MockMyAccount(new Response(400, [], '{"error":"invalid_grant"}'));
+    $client = $http->clientWithExpiredSession('rejected');
+
+    expect(fn () => $client->accountNumbers())->toThrow(AuthenticationFailed::class, 'MyAccount rejected the token request.')
+        ->and($client->refreshToken())->toBeNull()
+        ->and(fn () => $client->accountNumbers())->toThrow(AuthenticationFailed::class, 'Call login() or refresh()')
+        ->and($http->requests)->toHaveCount(1)
+        ->and($http->form(0)['refresh_token'])->toBe('rejected');
+});
+
 it('rotates the refresh token, retries a rejected read once and does not resubmit credentials', function (): void {
     $http = new MockMyAccount(MockMyAccount::token(), new Response(401),
         MockMyAccount::token('rotated', 'v2'), MockMyAccount::json(['result' => ['active' => []]]));

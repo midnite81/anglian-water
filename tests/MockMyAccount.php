@@ -8,9 +8,12 @@ use Closure;
 use GuzzleHttp\Psr7\Response;
 use LogicException;
 use Midnite81\AnglianWater\AnglianWaterClient;
+use Midnite81\AnglianWater\Auth\Session;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use ReflectionClass;
+use ReflectionProperty;
 
 final class MockMyAccount implements ClientInterface
 {
@@ -52,6 +55,19 @@ final class MockMyAccount implements ClientInterface
     public function client(): AnglianWaterClient
     {
         return new AnglianWaterClient('demo+user@example.test', 'sample&=+secret', $this);
+    }
+
+    /** Create an expired session without waiting or changing the clock for other tests. */
+    public function clientWithExpiredSession(?string $refreshToken): AnglianWaterClient
+    {
+        $sessionClass = new ReflectionClass(Session::class);
+        $session = $sessionClass->newInstanceWithoutConstructor();
+        $sessionClass->getConstructor()->invoke($session, 'header.expired.v1', $refreshToken, '000001', 0);
+
+        $client = $this->client();
+        (new ReflectionProperty($client, 'session'))->setValue($client, $session);
+
+        return $client;
     }
 
     public static function settings(): Response
