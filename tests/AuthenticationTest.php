@@ -90,6 +90,30 @@ it('completes a verification challenge in the same transaction with the new CSRF
         ->and($http->requests[4]->getUri()->getPath())->toEndWith('/SelfAsserted/confirmed');
 });
 
+it('keeps sign-in and verification parameters intact with HTML query separators', function (): void {
+    $http = new MockMyAccount(
+        MockMyAccount::settings(), MockMyAccount::json(['status' => 200]),
+        MockMyAccount::challenge(), MockMyAccount::json(['status' => 200]),
+        MockMyAccount::redirect(), MockMyAccount::token(),
+    );
+    $previous = ini_set('arg_separator.output', '&amp;');
+    try {
+        $http->client()->login(static fn (): string => '001234');
+    } finally {
+        ini_set('arg_separator.output', $previous);
+    }
+
+    $referer = $http->requests[3]->getHeaderLine('Referer');
+    parse_str(parse_url($referer, PHP_URL_QUERY), $refererQuery);
+    $transaction = ['tx' => 'StateProperties=a+b==', 'p' => 'B2C_1A_SignUpOrSignIn'];
+
+    expect($http->query(1))->toBe($transaction)
+        ->and($http->query(2))->toBe($transaction + ['csrf_token' => 'first', 'rememberMe' => 'true'])
+        ->and($http->query(3))->toBe($transaction)
+        ->and($refererQuery)->toMatchArray($transaction + ['rememberMe' => 'false', 'csrf_token' => 'second'])
+        ->and($http->query(4))->toBe($transaction + ['csrf_token' => 'second']);
+});
+
 it('stops when user action is needed', function (Response $page, string $exception): void {
     $http = new MockMyAccount(MockMyAccount::settings(), MockMyAccount::json(['status' => 200]), $page);
     $client = $http->client();

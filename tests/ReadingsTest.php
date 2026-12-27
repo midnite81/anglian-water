@@ -55,6 +55,23 @@ it('returns all 24 hourly records without shifting the timestamps, and fetches t
         ]);
 });
 
+it('keeps the cost date range intact with HTML query separators', function (): void {
+    $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['water_cost' => '0.57']));
+    $client = $http->client();
+    $client->refresh('saved');
+
+    $previous = ini_set('arg_separator.output', '&amp;');
+    try {
+        $client->costs('000123', new DateTimeImmutable('2026-01-15'));
+    } finally {
+        ini_set('arg_separator.output', $previous);
+    }
+
+    expect($http->query(1))->toBe([
+        'frequency' => '10', 'start' => '2026-01-15T00:00:00', 'end' => '2026-01-15T23:00:00',
+    ]);
+});
+
 it('selects the London date and preserves separate meters, blank hours and zero readings', function (): void {
     $first = ['meter_serial_number' => 'A', 'read_at' => '2026-06-30T23:00:00Z', 'consumption' => 0];
     $other = ['meter_serial_number' => 'B', 'read_at' => '2026-07-01T00:00:00', 'consumption' => '0.25'];

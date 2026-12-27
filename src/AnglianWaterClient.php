@@ -134,7 +134,7 @@ final class AnglianWaterClient
             'frequency' => self::HOURLY,
             'start' => $day.'T00:00:00',
             'end' => $day.'T23:00:00',
-        ]);
+        ], '', '&');
 
         return UsageCosts::fromResult((array) $this->get($path));
     }

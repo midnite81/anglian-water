@@ -95,7 +95,7 @@ final readonly class Authenticator
     ): ResponseInterface {
         $query = ['tx' => $transaction, 'p' => self::POLICY];
         $response = $this->http->send(
-            self::SIGN_IN.'/SelfAsserted?'.http_build_query($query),
+            self::SIGN_IN.'/SelfAsserted?'.http_build_query($query, '', '&'),
             ['Origin' => self::ORIGIN, 'Referer' => $referer, 'X-CSRF-TOKEN' => $csrf],
             ['request_type' => 'RESPONSE'] + $fields,
             $cookies,
@@ -119,7 +119,7 @@ final readonly class Authenticator
             $query['rememberMe'] = 'true';
         }
 
-        return $this->http->send(self::SIGN_IN.'/api/'.$step.'/confirmed?'.http_build_query($query), cookies: $cookies);
+        return $this->http->send(self::SIGN_IN.'/api/'.$step.'/confirmed?'.http_build_query($query, '', '&'), cookies: $cookies);
     }
 
     /** @param  (callable(): string)|null  $verificationCode */
@@ -156,7 +156,7 @@ final readonly class Authenticator
 
         $referer = self::SIGN_IN.'/api/CombinedSigninAndSignup/confirmed?'.http_build_query([
             'rememberMe' => 'false', 'csrf_token' => $csrf, 'tx' => $transaction, 'p' => self::POLICY,
-        ]);
+        ], '', '&');
 
         return $this->submit($cookies, $transaction, $csrf, $referer, [
             'readonlyEmail' => $address,
