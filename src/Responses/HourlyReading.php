@@ -44,11 +44,12 @@ final readonly class HourlyReading
                 if (! is_array($meter)) {
                     throw new InvalidResponse('Invalid meter record.');
                 }
-                $reading = self::fromMeter($meter, $zone);
-                if ($day !== null && $reading->readAt->format('Y-m-d') !== $day) {
+                $readAt = self::parseTimestamp($meter['read_at'] ?? null, $zone);
+                if ($day !== null && $readAt->format('Y-m-d') !== $day) {
                     continue;
                 }
 
+                $reading = self::fromMeter($meter, $readAt);
                 $key = $reading->meterSerialNumber.'@'.$reading->readAt->format('U.u');
                 if (isset($readings[$key]) && $readings[$key] != $reading) {
                     throw new InvalidResponse('Conflicting readings for the same meter and timestamp.');
@@ -63,13 +64,23 @@ final readonly class HourlyReading
     }
 
     /** @param  array<string, mixed>  $meter */
-    private static function fromMeter(#[SensitiveParameter] array $meter, DateTimeZone $zone): self
+    private static function fromMeter(#[SensitiveParameter] array $meter, DateTimeImmutable $readAt): self
     {
         $serial = $meter['meter_serial_number'] ?? null;
-        $timestamp = $meter['read_at'] ?? null;
         if ((! is_string($serial) && ! is_int($serial)) || trim((string) $serial) === '') {
             throw new InvalidResponse('Missing meter serial number.');
         }
+
+        return new self(
+            (string) $serial,
+            $readAt,
+            self::volume($meter['consumption'] ?? null),
+            isset($meter['read']) ? self::volume($meter['read']) : null,
+        );
+    }
+
+    private static function parseTimestamp(#[SensitiveParameter] mixed $timestamp, DateTimeZone $zone): DateTimeImmutable
+    {
         if (! is_string($timestamp) || ! preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/D', $timestamp)) {
             throw new InvalidResponse('Invalid reading timestamp.');
         }
@@ -86,12 +97,7 @@ final readonly class HourlyReading
             self::validateLocalTime($timestamp, $readAt);
         }
 
-        return new self(
-            (string) $serial,
-            $readAt->setTimezone($zone),
-            self::volume($meter['consumption'] ?? null),
-            isset($meter['read']) ? self::volume($meter['read']) : null,
-        );
+        return $readAt->setTimezone($zone);
     }
 
     /**

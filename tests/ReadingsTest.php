@@ -77,6 +77,38 @@ it('selects the London date and preserves separate meters, blank hours and zero 
         ->and($readings[2]->readAt->format('H:i'))->toBe('03:00');
 });
 
+it('checks meter details only on the requested UK date', function (array $invalid): void {
+    $response = MockMyAccount::json(['records' => [
+        ['meters' => [['read_at' => '2026-06-02T23:00:00Z'] + $invalid]],
+        ['meters' => [['read_at' => '2026-06-02T22:00:00Z', 'meter_serial_number' => 'A', 'consumption' => 7]]],
+    ]]);
+    $http = new MockMyAccount(MockMyAccount::token(), $response, $response, $response);
+    $client = $http->client();
+    $client->refresh('mock');
+    $readings = $client->hourlyReadings('001', new DateTimeImmutable('2026-06-02'));
+
+    expect($readings)->toHaveCount(1)
+        ->and($readings[0]->litres)->toBe(7.0)
+        ->and($readings[0]->readAt->format('Y-m-d H:i'))->toBe('2026-06-02 23:00')
+        ->and(fn () => $client->hourlyReadings('001', new DateTimeImmutable('2026-06-03')))->toThrow(InvalidResponse::class)
+        ->and(fn () => $client->hourlyReadings('001'))->toThrow(InvalidResponse::class);
+})->with([
+    'missing consumption' => [['meter_serial_number' => 'A', 'consumption' => null]],
+    'missing serial number' => [['consumption' => 1]],
+    'invalid cumulative reading' => [['meter_serial_number' => 'A', 'consumption' => 1, 'read' => 'unknown']],
+]);
+
+it('rejects an unreadable timestamp even when filtering by day', function (): void {
+    $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['records' => [
+        ['meters' => [['read_at' => 'unknown', 'meter_serial_number' => 'A', 'consumption' => 7]]],
+    ]]));
+    $client = $http->client();
+    $client->refresh('mock');
+
+    expect(fn () => $client->hourlyReadings('001', new DateTimeImmutable('2026-06-02')))
+        ->toThrow(InvalidResponse::class, 'Invalid reading timestamp.');
+});
+
 it('keeps both occurrences of 01:00 at the end of British Summer Time', function (): void {
     $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['records' => [
         ['meters' => [['meter_serial_number' => 'A', 'read_at' => '2026-10-25T01:00:00Z', 'consumption' => 3]]],
