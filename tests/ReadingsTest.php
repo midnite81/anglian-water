@@ -91,6 +91,41 @@ it('keeps both occurrences of 01:00 at the end of British Summer Time', function
         ->and($readings[1]->readAt->format('H:i P'))->toBe('01:00 +00:00');
 });
 
+it('requires an offset for missing or repeated UK clock times', function (string $timestamp): void {
+    $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['records' => [
+        ['meters' => [['meter_serial_number' => 'A', 'read_at' => $timestamp, 'consumption' => 3]]],
+    ]]));
+    $client = $http->client();
+    $client->refresh('mock');
+
+    expect(fn () => $client->hourlyReadings('001'))->toThrow(InvalidResponse::class);
+})->with([
+    'start of spring gap' => '2026-03-29T01:00:00',
+    'end of spring gap' => '2026-03-29 01:59:59.999',
+    'start of autumn overlap' => '2026-10-25T01:00',
+    'end of autumn overlap' => '2026-10-25T01:59:59',
+]);
+
+it('keeps unambiguous times and respects explicit offsets at UK clock changes', function (string $timestamp, string $expected): void {
+    $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['records' => [
+        ['meters' => [['meter_serial_number' => 'A', 'read_at' => $timestamp, 'consumption' => 3]]],
+    ]]));
+    $client = $http->client();
+    $client->refresh('mock');
+    $readings = $client->hourlyReadings('001');
+
+    expect($readings)->toHaveCount(1)
+        ->and($readings[0]->readAt->format('Y-m-d H:i P'))->toBe($expected);
+})->with([
+    'before spring' => ['2026-03-29T00:59', '2026-03-29 00:59 +00:00'],
+    'after spring' => ['2026-03-29 02:00', '2026-03-29 02:00 +01:00'],
+    'spring UTC' => ['2026-03-29T01:00:00Z', '2026-03-29 02:00 +01:00'],
+    'before autumn' => ['2026-10-25T00:59', '2026-10-25 00:59 +01:00'],
+    'after autumn' => ['2026-10-25T02:00', '2026-10-25 02:00 +00:00'],
+    'first autumn hour' => ['2026-10-25T01:30:00+01:00', '2026-10-25 01:30 +01:00'],
+    'second autumn hour' => ['2026-10-25T01:30:00+0000', '2026-10-25 01:30 +00:00'],
+]);
+
 it('reports unavailable hours as an empty list without requesting any charges', function (): void {
     $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['result' => ['records' => []]]));
     $client = $http->client();

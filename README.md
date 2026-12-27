@@ -140,6 +140,8 @@ For scheduled jobs, consider resuming a saved session to avoid interactive chall
 
 Both methods use the date as displayed by the supplied `DateTimeInterface`. Construct dates in `Europe/London` for UK calendar days. The client preserves meter timestamps, including midnight, without shifting the hour.
 
+The client interprets timestamps without an offset as UK local time. If the clocks skip or repeat that time, it raises `InvalidResponse`. Timestamps with an explicit offset or `Z` identify an exact instant and are converted to UK time.
+
 Hourly data requires an eligible smart meter and hourly usage enabled in [MyAccount](https://www.anglianwater.co.uk/global-faq/can-i-view-my-hourly-data-smart-meters). Data can arrive late. An empty or partial day does not establish zero consumption. Check completeness per meter before reporting daily totals and allow for UK clock changes. The client removes identical duplicates and rejects conflicting values at the same meter timestamp.
 
 ## Errors and testing

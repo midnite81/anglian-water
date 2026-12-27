@@ -82,6 +82,9 @@ final readonly class HourlyReading
         if (DateTimeImmutable::getLastErrors() !== false) {
             throw new InvalidResponse('Invalid reading timestamp.');
         }
+        if ($readAt->getTimezone()->getName() === $zone->getName()) {
+            self::validateLocalTime($timestamp, $readAt);
+        }
 
         return new self(
             (string) $serial,
@@ -89,6 +92,25 @@ final readonly class HourlyReading
             self::volume($meter['consumption'] ?? null),
             isset($meter['read']) ? self::volume($meter['read']) : null,
         );
+    }
+
+    /**
+     * PHP moves missing local times forward and chooses one offset for repeated times.
+     * At the UK autumn change two instants an hour apart have the same clock time.
+     */
+    private static function validateLocalTime(string $timestamp, DateTimeImmutable $readAt): void
+    {
+        $localTime = str_replace('T', ' ', substr($timestamp, 0, 16));
+        if ($readAt->format('Y-m-d H:i') !== $localTime) {
+            throw new InvalidResponse('The reading falls in a missing UK clock hour without a UTC offset.');
+        }
+
+        foreach ([-3600, 3600] as $seconds) {
+            $other = $readAt->setTimestamp($readAt->getTimestamp() + $seconds);
+            if ($other->format('Y-m-d H:i') === $localTime) {
+                throw new InvalidResponse('The reading falls in a repeated UK clock hour without a UTC offset.');
+            }
+        }
     }
 
     private static function volume(mixed $value): float
