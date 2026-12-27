@@ -8,6 +8,7 @@ use GuzzleHttp\Cookie\CookieJar;
 use Midnite81\AnglianWater\Api\Transport;
 use Midnite81\AnglianWater\Exceptions\AuthenticationFailed;
 use Midnite81\AnglianWater\Exceptions\ConsentRequired;
+use Midnite81\AnglianWater\Exceptions\RequestFailed;
 use Midnite81\AnglianWater\Exceptions\VerificationRequired;
 use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
@@ -198,8 +199,12 @@ final readonly class Authenticator
     private function exchange(#[SensitiveParameter] array $grant): Session
     {
         $response = $this->http->send(self::TOKEN, form: ['client_id' => self::CLIENT_ID] + $grant);
-        if ($response->getStatusCode() !== 200) {
-            throw new AuthenticationFailed('MyAccount rejected the token request.', $response->getStatusCode());
+        $status = $response->getStatusCode();
+        if ($status === 408 || $status === 429 || $status >= 500) {
+            throw new RequestFailed('The MyAccount token service is temporarily unavailable.', $status);
+        }
+        if ($status !== 200) {
+            throw new AuthenticationFailed('MyAccount rejected the token request.', $status);
         }
 
         return Session::fromResponse(Transport::json($response), $grant['refresh_token'] ?? null);

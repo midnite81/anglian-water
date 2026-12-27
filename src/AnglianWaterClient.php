@@ -35,6 +35,8 @@ final class AnglianWaterClient
 
     private ?Session $session = null;
 
+    private ?SensitiveParameterValue $pendingRefreshToken = null;
+
     /**
      * Leave credentials empty when starting with a saved refresh token.
      */
@@ -56,6 +58,7 @@ final class AnglianWaterClient
     public function login(#[SensitiveParameter] ?callable $verificationCode = null): void
     {
         $this->session = null;
+        $this->pendingRefreshToken = null;
         [$username, $password] = $this->credentials->getValue();
         if (trim((string) $username) === '' || $password === null || $password === '') {
             throw new InvalidArgumentException('Provide a MyAccount username and password to sign in.');
@@ -67,16 +70,23 @@ final class AnglianWaterClient
     public function refresh(#[SensitiveParameter] string $refreshToken): void
     {
         $this->session = null;
+        $this->pendingRefreshToken = null;
         if (trim($refreshToken) === '') {
             throw new InvalidArgumentException('A refresh token is required.');
         }
 
-        $this->session = $this->authenticator->refresh($refreshToken);
+        try {
+            $this->session = $this->authenticator->refresh($refreshToken);
+        } catch (RequestFailed $exception) {
+            $this->pendingRefreshToken = new SensitiveParameterValue($refreshToken);
+
+            throw $exception;
+        }
     }
 
     public function refreshToken(): ?string
     {
-        return $this->session?->refreshToken;
+        return $this->session?->refreshToken ?? $this->pendingRefreshToken?->getValue();
     }
 
     /** @return list<string> Active account numbers, preserving any leading zeroes. */
@@ -130,6 +140,10 @@ final class AnglianWaterClient
 
     private function currentSession(): Session
     {
+        if ($this->pendingRefreshToken !== null) {
+            $this->renew();
+        }
+
         if ($this->session === null) {
             throw new AuthenticationFailed('Call login() or refresh() before requesting readings.');
         }

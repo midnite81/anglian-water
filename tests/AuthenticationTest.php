@@ -164,6 +164,53 @@ it('keeps the saved token when a new refresh token is absent and stops after a s
         ->and($client->refreshToken())->toBeNull();
 });
 
+it('preserves the rotated token across an interrupted renewal and retries on the next read', function (int $status): void {
+    $failure = $status === 0
+        ? static fn (MockMyAccount $http, RequestInterface $request): never => throw new ConnectException('Connection interrupted', $request)
+        : new Response($status);
+    $http = new MockMyAccount(
+        MockMyAccount::token('rotated'),
+        new Response(401),
+        $failure,
+        MockMyAccount::token('renewed', 'v2'),
+        MockMyAccount::json(['result' => ['active' => [['account_number' => '001']]]]),
+    );
+    $client = $http->client();
+    $client->refresh('saved');
+
+    expect(fn () => $client->accountNumbers())->toThrow(RequestFailed::class)
+        ->and($client->refreshToken())->toBe('rotated')
+        ->and($http->requests)->toHaveCount(3)
+        ->and($client->accountNumbers())->toBe(['001'])
+        ->and($http->form(3)['refresh_token'])->toBe('rotated')
+        ->and($http->requests[4]->getHeaderLine('Authorization'))->toEndWith('.v2')
+        ->and($client->refreshToken())->toBe('renewed')
+        ->and($http->requests)->toHaveCount(5);
+})->with(['connection failure' => 0, 'timeout' => 408, 'throttled' => 429, 'service outage' => 503]);
+
+it('discards a rejected refresh token without attempting any more reads', function (): void {
+    $http = new MockMyAccount(MockMyAccount::token(), new Response(401), new Response(400, [], '{"error":"invalid_grant"}'));
+    $client = $http->client();
+    $client->refresh('saved');
+
+    expect(fn () => $client->accountNumbers())->toThrow(AuthenticationFailed::class)
+        ->and($client->refreshToken())->toBeNull()
+        ->and(fn () => $client->accountNumbers())->toThrow(AuthenticationFailed::class)
+        ->and($http->requests)->toHaveCount(3);
+});
+
+it('clears a pending refresh when a new sign-in starts', function (): void {
+    $http = new MockMyAccount(new Response(503), MockMyAccount::settings(), MockMyAccount::json(['status' => 400]));
+    $client = $http->client();
+
+    expect(fn () => $client->refresh('pending'))->toThrow(RequestFailed::class)
+        ->and($client->refreshToken())->toBe('pending')
+        ->and(fn () => $client->login())->toThrow(AuthenticationFailed::class)
+        ->and($client->refreshToken())->toBeNull()
+        ->and(fn () => $client->accountNumbers())->toThrow(AuthenticationFailed::class)
+        ->and($http->requests)->toHaveCount(3);
+});
+
 it('does not pass credential-bearing transport messages to the caller', function (): void {
     $http = new MockMyAccount(static function (MockMyAccount $http, RequestInterface $request): never {
         throw new ConnectException('Do not expose this value', $request);

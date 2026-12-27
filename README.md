@@ -85,6 +85,8 @@ $latestRefreshToken = $client->refreshToken();
 
 The client renews expired access tokens in memory and retries a rejected read once on HTTP 401 when a refresh token is available. The service may rotate the token. Save the latest value securely after the last request if you need it for another process. If it expires or is revoked, sign in again. The package does not write credentials, cookies or tokens to disk. Keep tokens, request bodies, cookies and headers out of logs.
 
+If a connection error, HTTP 408, HTTP 429 or a server error interrupts token renewal, the client raises `RequestFailed` and keeps the refresh token. After backing off, repeat the read to retry renewal. If MyAccount rejects the refresh token, the client clears it and raises `AuthenticationFailed`.
+
 ## Laravel
 
 Laravel 12 and 13 discover `Midnite81\AnglianWater\Laravel\AnglianWaterServiceProvider` through Composer. Configure `ANGLIAN_WATER_USER` and `ANGLIAN_WATER_PASS` in the application environment. The provider reads `anglian-water.username` and `anglian-water.password` and registers a client scoped to the current request or queue job.
