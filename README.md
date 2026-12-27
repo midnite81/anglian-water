@@ -2,7 +2,13 @@
 
 Read hourly smart meter usage and daily water and sewerage charges from Anglian Water MyAccount. The client works in native PHP and includes an optional Laravel service provider.
 
-> **Unofficial integration.** This independent project has no affiliation with, endorsement from or support from Anglian Water. It uses undocumented MyAccount endpoints that can change or stop working without notice. Use it only for accounts you are authorised to access and follow Anglian Water’s terms. Check your bill for definitive charges.
+> **Unofficial integration.** This independent project has no affiliation with, endorsement from or support from Anglian Water. It uses undocumented MyAccount endpoints that can change or stop working without notice. Use it only for accounts you are authorised to access and follow Anglian Water’s terms.
+
+## Data accuracy and liability
+
+Meter readings and costs are for information only. MyAccount data may be delayed, incomplete or inaccurate, and the package may misinterpret readings or miscalculate totals. Usage costs exclude standing charges. Check your official Anglian Water bill for the amount due.
+
+The package is provided “as is” without warranty under the [MIT licence](LICENSE). To the extent permitted by law, the authors and copyright holders accept no liability for losses arising from reliance on these figures. This does not affect your statutory rights.
 
 ## Installation
 
