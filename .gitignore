@@ -1,0 +1,23 @@
+# Composer
+# Keep the lock file local so the library can be tested against different dependency versions.
+/vendor/
+/composer.lock
+
+# Local environment and Midnite configuration
+/.env
+/.env.*
+/.midnite.config.json
+
+# Test runner caches and generated coverage reports
+/.phpunit.result.cache
+/.phpunit.cache/
+/.pest.cache/
+/coverage/
+/coverage.xml
+
+# PhpStorm project settings and Junie workspace files
+/.idea/
+/.junie/
+
+# Finder metadata can appear in any directory.
+.DS_Store

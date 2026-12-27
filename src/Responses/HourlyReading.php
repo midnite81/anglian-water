@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Midnite81\AnglianWater\Responses;
+
+use DateMalformedStringException;
+use DateTimeImmutable;
+use DateTimeZone;
+use Midnite81\AnglianWater\Exceptions\InvalidResponse;
+use SensitiveParameter;
+
+final readonly class HourlyReading
+{
+    private function __construct(
+        public string $meterSerialNumber,
+        public DateTimeImmutable $readAt,
+        public float $litres,
+        public ?float $meterReadingCubicMetres,
+    ) {}
+
+    /**
+     * @internal
+     *
+     * @param  array<array-key, mixed>  $result
+     * @return list<self>
+     */
+    public static function fromResult(#[SensitiveParameter] array $result, ?string $day): array
+    {
+        $records = $result['records'] ?? $result;
+        if (! is_array($records) || ! array_is_list($records)) {
+            throw new InvalidResponse('Expected a list of hourly readings.');
+        }
+
+        $zone = new DateTimeZone('Europe/London');
+        $readings = [];
+        foreach ($records as $record) {
+            $meters = $record['meters'] ?? null;
+            if (! is_array($meters) || ! array_is_list($meters)) {
+                throw new InvalidResponse('Expected a list of meters in each reading.');
+            }
+
+            foreach ($meters as $meter) {
+                if (! is_array($meter)) {
+                    throw new InvalidResponse('Invalid meter record.');
+                }
+                $reading = self::fromMeter($meter, $zone);
+                if ($day !== null && $reading->readAt->format('Y-m-d') !== $day) {
+                    continue;
+                }
+
+                $key = $reading->meterSerialNumber.'@'.$reading->readAt->format('U.u');
+                if (isset($readings[$key]) && $readings[$key] != $reading) {
+                    throw new InvalidResponse('Conflicting readings for the same meter and timestamp.');
+                }
+                $readings[$key] = $reading;
+            }
+        }
+
+        usort($readings, static fn (self $a, self $b): int => $a->readAt <=> $b->readAt);
+
+        return $readings;
+    }
+
+    /** @param  array<string, mixed>  $meter */
+    private static function fromMeter(#[SensitiveParameter] array $meter, DateTimeZone $zone): self
+    {
+        $serial = $meter['meter_serial_number'] ?? null;
+        $timestamp = $meter['read_at'] ?? null;
+        if ((! is_string($serial) && ! is_int($serial)) || trim((string) $serial) === '') {
+            throw new InvalidResponse('Missing meter serial number.');
+        }
+        if (! is_string($timestamp) || ! preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/D', $timestamp)) {
+            throw new InvalidResponse('Invalid reading timestamp.');
+        }
+
+        try {
+            $readAt = new DateTimeImmutable($timestamp, $zone);
+        } catch (DateMalformedStringException) {
+            throw new InvalidResponse('Invalid reading timestamp.');
+        }
+        if (DateTimeImmutable::getLastErrors() !== false) {
+            throw new InvalidResponse('Invalid reading timestamp.');
+        }
+
+        return new self(
+            (string) $serial,
+            $readAt->setTimezone($zone),
+            self::volume($meter['consumption'] ?? null),
+            isset($meter['read']) ? self::volume($meter['read']) : null,
+        );
+    }
+
+    private static function volume(mixed $value): float
+    {
+        if (! is_numeric($value) || ! is_finite((float) $value)) {
+            throw new InvalidResponse('Missing or invalid meter volume.');
+        }
+
+        return (float) $value;
+    }
+}
