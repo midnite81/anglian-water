@@ -10,7 +10,7 @@ I develop and maintain this open-source package as a personal, non-commercial pr
 
 Meter readings and costs are for information only. MyAccount data may be delayed, incomplete or inaccurate, and the package may misinterpret readings or miscalculate totals. Usage costs exclude standing charges. Check your official Anglian Water bill for the amount due.
 
-The package is provided “as is” without warranty under the [MIT licence](LICENSE). To the extent permitted by law, the authors and copyright holders accept no liability for losses arising from reliance on these figures. This does not affect your statutory rights.
+The package is provided “as is” without warranty under the [MIT licence](LICENSE). To the extent permitted by law, the authors and copyright holders accept no liability for losses arising from reliance on these figures.
 
 ## Installation
 
