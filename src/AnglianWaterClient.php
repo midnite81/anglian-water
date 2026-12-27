@@ -18,6 +18,7 @@ use Midnite81\AnglianWater\Responses\UsageCosts;
 use Psr\Http\Client\ClientInterface;
 use SensitiveParameter;
 use SensitiveParameterValue;
+use stdClass;
 
 final class AnglianWaterClient
 {
@@ -94,14 +95,14 @@ final class AnglianWaterClient
     {
         $partner = AccountIdentifier::encode($this->currentSession()->businessPartnerNumber);
         $result = $this->get('businesspartners/'.$partner.'/associatedaccounts');
-        $accounts = $result['active'] ?? null;
-        if (! is_array($accounts) || ! array_is_list($accounts)) {
+        $accounts = $result->active ?? null;
+        if (! is_array($accounts)) {
             throw new InvalidResponse('Missing active MyAccount accounts.');
         }
 
         $numbers = [];
         foreach ($accounts as $account) {
-            $number = $account['account_number'] ?? null;
+            $number = $account->account_number ?? null;
             if ((! is_string($number) && ! is_int($number)) || trim((string) $number) === '') {
                 throw new InvalidResponse('An active account is missing its number.');
             }
@@ -135,7 +136,7 @@ final class AnglianWaterClient
             'end' => $day.'T23:00:00',
         ]);
 
-        return UsageCosts::fromResult($this->get($path));
+        return UsageCosts::fromResult((array) $this->get($path));
     }
 
     private function currentSession(): Session
@@ -166,8 +167,8 @@ final class AnglianWaterClient
         $this->refresh($refresh);
     }
 
-    /** @return array<array-key, mixed> */
-    private function get(#[SensitiveParameter] string $path, bool $retry = true): array
+    /** @return list<mixed>|stdClass */
+    private function get(#[SensitiveParameter] string $path, bool $retry = true): array|stdClass
     {
         $session = $this->currentSession();
         $response = $this->http->send(self::BASE_URL.$path, [
@@ -192,8 +193,8 @@ final class AnglianWaterClient
         }
 
         $payload = Transport::json($response);
-        $result = array_key_exists('result', $payload) ? $payload['result'] : $payload;
-        if (! is_array($result) || ! empty($result['errors']) || ! empty($payload['errors'])) {
+        $result = $payload instanceof stdClass && property_exists($payload, 'result') ? $payload->result : $payload;
+        if ((! is_array($result) && ! $result instanceof stdClass) || ! empty($result->errors) || ! empty($payload->errors)) {
             throw new InvalidResponse('MyAccount did not return a successful result.');
         }
 

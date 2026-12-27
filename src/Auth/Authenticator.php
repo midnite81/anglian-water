@@ -104,7 +104,7 @@ final readonly class Authenticator
         $isVerification = isset($fields['verificationCode']);
         $status = $response->getStatusCode();
         if ($status === 200) {
-            $status = (int) (Transport::json($response)['status'] ?? 0);
+            $status = (int) (Transport::json($response)->status ?? 0);
         }
         if ($status !== 200) {
             throw new AuthenticationFailed(
@@ -207,7 +207,7 @@ final readonly class Authenticator
             throw new AuthenticationFailed('MyAccount rejected the token request.', $status);
         }
 
-        return Session::fromResponse(Transport::json($response), $grant['refresh_token'] ?? null);
+        return Session::fromResponse((array) Transport::json($response), $grant['refresh_token'] ?? null);
     }
 
     private static function base64Url(string $value): string

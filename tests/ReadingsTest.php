@@ -167,6 +167,29 @@ it('reports unavailable hours as an empty list without requesting any charges', 
         ->and($http->requests)->toHaveCount(2);
 });
 
+it('rejects JSON objects in place of reading lists', function (string $json): void {
+    $http = new MockMyAccount(MockMyAccount::token(), new Response(200, [], $json));
+    $client = $http->client();
+    $client->refresh('saved');
+
+    expect(fn () => $client->hourlyReadings('001'))->toThrow(InvalidResponse::class);
+})->with([
+    'bare object' => '{}',
+    'empty result object' => '{"result":{}}',
+    'empty records object' => '{"result":{"records":{}}}',
+    'empty meters object' => '{"records":[{"meters":{}}]}',
+    'numeric record keys' => '{"records":{"0":{"meters":[]}}}',
+    'numeric meter keys' => '{"records":[{"meters":{"0":{"meter_serial_number":"A","read_at":"2026-01-02T12:00:00Z","consumption":1}}}]}',
+]);
+
+it('accepts genuine empty lists across supported hourly response formats', function (string $json): void {
+    $http = new MockMyAccount(MockMyAccount::token(), new Response(200, [], $json));
+    $client = $http->client();
+    $client->refresh('saved');
+
+    expect($client->hourlyReadings('001'))->toBe([]);
+})->with(['[]', '{"result":[]}', '{"records":[]}', '{"result":{"records":[{"meters":[]}]}}']);
+
 it('rejects missing, malformed or conflicting readings instead of reporting fabricated consumption', function (array $rows): void {
     $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['result' => ['records' => $rows]]));
     $client = $http->client();

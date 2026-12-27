@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use Midnite81\AnglianWater\AnglianWaterClient;
 use Midnite81\AnglianWater\Exceptions\AuthenticationFailed;
 use Midnite81\AnglianWater\Exceptions\ConsentRequired;
+use Midnite81\AnglianWater\Exceptions\InvalidResponse;
 use Midnite81\AnglianWater\Exceptions\RequestFailed;
 use Midnite81\AnglianWater\Exceptions\VerificationRequired;
 use Psr\Http\Message\RequestInterface;
@@ -56,6 +57,17 @@ it('signs in with fresh PKCE, preserves cookies and lists only active accounts',
         ->and($accounts->hasHeader('Ocp-Apim-Subscription-Key'))->toBeTrue()
         ->and($accounts->hasHeader('Cookie'))->toBeFalse();
 });
+
+it('rejects JSON objects in place of an active account list', function (string $json): void {
+    $http = new MockMyAccount(MockMyAccount::token(), new Response(200, [], $json));
+    $client = $http->client();
+    $client->refresh('saved');
+
+    expect(fn () => $client->accountNumbers())->toThrow(InvalidResponse::class);
+})->with([
+    'empty object' => '{"result":{"active":{}}}',
+    'numeric keys' => '{"result":{"active":{"0":{"account_number":"001"}}}}',
+]);
 
 it('completes a verification challenge in the same transaction with the new CSRF token', function (): void {
     $http = new MockMyAccount(

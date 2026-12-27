@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Midnite81\AnglianWater\Exceptions\InvalidResponse;
 use SensitiveParameter;
+use stdClass;
 
 final readonly class HourlyReading
 {
@@ -22,12 +23,12 @@ final readonly class HourlyReading
     /**
      * @internal
      *
-     * @param  array<array-key, mixed>  $result
+     * @param  list<mixed>|stdClass  $result
      * @return list<self>
      */
-    public static function fromResult(#[SensitiveParameter] array $result, ?string $day): array
+    public static function fromResult(#[SensitiveParameter] array|stdClass $result, ?string $day): array
     {
-        $records = $result['records'] ?? $result;
+        $records = $result instanceof stdClass ? ($result->records ?? null) : $result;
         if (! is_array($records) || ! array_is_list($records)) {
             throw new InvalidResponse('Expected a list of hourly readings.');
         }
@@ -35,16 +36,16 @@ final readonly class HourlyReading
         $zone = new DateTimeZone('Europe/London');
         $readings = [];
         foreach ($records as $record) {
-            $meters = $record['meters'] ?? null;
-            if (! is_array($meters) || ! array_is_list($meters)) {
+            $meters = $record->meters ?? null;
+            if (! is_array($meters)) {
                 throw new InvalidResponse('Expected a list of meters in each reading.');
             }
 
             foreach ($meters as $meter) {
-                if (! is_array($meter)) {
+                if (! $meter instanceof stdClass) {
                     throw new InvalidResponse('Invalid meter record.');
                 }
-                $readAt = self::parseTimestamp($meter['read_at'] ?? null, $zone);
+                $readAt = self::parseTimestamp($meter->read_at ?? null, $zone);
                 if ($day !== null && $readAt->format('Y-m-d') !== $day) {
                     continue;
                 }
@@ -63,10 +64,9 @@ final readonly class HourlyReading
         return $readings;
     }
 
-    /** @param  array<string, mixed>  $meter */
-    private static function fromMeter(#[SensitiveParameter] array $meter, DateTimeImmutable $readAt): self
+    private static function fromMeter(#[SensitiveParameter] stdClass $meter, DateTimeImmutable $readAt): self
     {
-        $serial = $meter['meter_serial_number'] ?? null;
+        $serial = $meter->meter_serial_number ?? null;
         if ((! is_string($serial) && ! is_int($serial)) || trim((string) $serial) === '') {
             throw new InvalidResponse('Missing meter serial number.');
         }
@@ -74,8 +74,8 @@ final readonly class HourlyReading
         return new self(
             (string) $serial,
             $readAt,
-            self::volume($meter['consumption'] ?? null),
-            isset($meter['read']) ? self::volume($meter['read']) : null,
+            self::volume($meter->consumption ?? null),
+            isset($meter->read) ? self::volume($meter->read) : null,
         );
     }
 

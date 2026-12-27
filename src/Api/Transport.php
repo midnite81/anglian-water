@@ -14,6 +14,7 @@ use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
+use stdClass;
 
 /** @internal */
 final readonly class Transport
@@ -58,16 +59,16 @@ final readonly class Transport
         return $response;
     }
 
-    /** @return array<array-key, mixed> */
-    public static function json(#[SensitiveParameter] ResponseInterface $response): array
+    /** @return list<mixed>|stdClass */
+    public static function json(#[SensitiveParameter] ResponseInterface $response): array|stdClass
     {
         try {
-            $json = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+            $json = json_decode((string) $response->getBody(), false, flags: JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
         } catch (JsonException) {
             throw new InvalidResponse('Anglian Water returned invalid JSON.');
         }
 
-        if (! is_array($json)) {
+        if (! is_array($json) && ! $json instanceof stdClass) {
             throw new InvalidResponse('Expected a JSON object or list from Anglian Water.');
         }
 
