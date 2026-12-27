@@ -52,7 +52,7 @@ final readonly class HourlyReading
 
                 $reading = self::fromMeter($meter, $readAt);
                 $key = $reading->meterSerialNumber.'@'.$reading->readAt->format('U.u');
-                if (isset($readings[$key]) && $readings[$key] != $reading) {
+                if (isset($readings[$key]) && ! $readings[$key]->hasSameVolumes($reading)) {
                     throw new InvalidResponse('Conflicting readings for the same meter and timestamp.');
                 }
                 $readings[$key] = $reading;
@@ -62,6 +62,12 @@ final readonly class HourlyReading
         usort($readings, static fn (self $a, self $b): int => $a->readAt <=> $b->readAt);
 
         return $readings;
+    }
+
+    private function hasSameVolumes(self $other): bool
+    {
+        return $this->litres === $other->litres
+            && $this->meterReadingCubicMetres === $other->meterReadingCubicMetres;
     }
 
     private static function fromMeter(#[SensitiveParameter] stdClass $meter, DateTimeImmutable $readAt): self

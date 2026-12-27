@@ -94,6 +94,39 @@ it('selects the London date and preserves separate meters, blank hours and zero 
         ->and($readings[2]->readAt->format('H:i'))->toBe('03:00');
 });
 
+it('rejects duplicate readings with conflicting cumulative values in either order', function (array $first, array $second): void {
+    $meter = ['meter_serial_number' => 'A', 'read_at' => '2026-01-01T00:00:00Z', 'consumption' => 7];
+    $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['records' => [
+        ['meters' => [$meter + $first]],
+        ['meters' => [$meter + $second]],
+    ]]));
+    $client = $http->client();
+    $client->refresh('mock');
+
+    expect(fn () => $client->hourlyReadings('001'))
+        ->toThrow(InvalidResponse::class, 'Conflicting readings for the same meter and timestamp.');
+})->with([
+    'zero then missing' => [['read' => 0], []],
+    'missing then zero' => [[], ['read' => 0]],
+    'explicit null then decimal zero' => [['read' => null], ['read' => '0.000']],
+    'different non-zero values' => [['read' => 1], ['read' => 2]],
+]);
+
+it('deduplicates equivalent numeric volumes and preserves a cumulative zero', function (): void {
+    $meter = ['meter_serial_number' => 'A', 'read_at' => '2026-01-01T00:00:00Z'];
+    $http = new MockMyAccount(MockMyAccount::token(), MockMyAccount::json(['records' => [
+        ['meters' => [$meter + ['consumption' => 7, 'read' => 0]]],
+        ['meters' => [$meter + ['consumption' => '7.00', 'read' => '0.000']]],
+    ]]));
+    $client = $http->client();
+    $client->refresh('mock');
+    $readings = $client->hourlyReadings('001');
+
+    expect($readings)->toHaveCount(1)
+        ->and($readings[0]->litres)->toBe(7.0)
+        ->and($readings[0]->meterReadingCubicMetres)->toBe(0.0);
+});
+
 it('checks meter details only on the requested UK date', function (array $invalid): void {
     $response = MockMyAccount::json(['records' => [
         ['meters' => [['read_at' => '2026-06-02T23:00:00Z'] + $invalid]],
